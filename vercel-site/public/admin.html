@@ -183,21 +183,14 @@ function when(ts){try{return new Date(ts).toLocaleString([], {dateStyle:'medium'
 
 function saveContent(){return api('content',{method:'PUT',json:{works:ST.works,site:ST.site}}).then(function(){toast('Saved')})}
 
-/* resize in the browser, then upload to /img/... */
-function uploadImage(file){return new Promise(function(res,rej){
-  var im=new Image(),u=URL.createObjectURL(file);
-  im.onload=function(){var k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
-    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-    c.toBlob(function(b){if(!b)return rej(new Error('image'));
-      fetch('/api/admin/upload',{method:'POST',headers:{'Content-Type':b.type,'X-Admin':'1'},body:b,credentials:'same-origin'})
-        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);res(j.url)})}).catch(rej)},'image/webp',.86)};
-  im.onerror=function(){rej(new Error('Could not read that image'))};im.src=u})}
+/* images are uploaded as the original file: no resizing, no re-encoding, so no quality loss */
+function uploadImage(file){return uploadFile(file).then(function(u){return u.url})}
 
-/* any file type: images are resized (server upload), everything else goes straight to Vercel Blob */
-var MIMES={pdf:'application/pdf',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mp3:'audio/mpeg',wav:'audio/wav',txt:'text/plain',csv:'text/csv',json:'application/json',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
-var MAX_UPLOAD=100*1024*1024,SERVER_MAX=4*1024*1024,BLOB_SDK='https://esm.sh/@vercel/blob@1/client',blobSdk=null;
+/* any file type, any size, original bytes: goes straight to Vercel Blob (multipart for big files) */
+var MIMES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff',heic:'image/heic',zip:'application/zip',psd:'image/vnd.adobe.photoshop',m4a:'audio/mp4',ogg:'audio/ogg',flac:'audio/flac',pdf:'application/pdf',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mp3:'audio/mpeg',wav:'audio/wav',txt:'text/plain',csv:'text/csv',json:'application/json',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+var SERVER_MAX=4*1024*1024,BLOB_SDK='https://esm.sh/@vercel/blob@1/client',blobSdk=null;
 function upStatus(t){var m=document.querySelector('.mdl .msg');if(m){m.className='msg';m.textContent=t}}
-function safeName(n){var e=(n.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5),b=n.replace(/\.[^.]*$/,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'file';return b+(e?'.'+e:'')}
+function safeName(n){var e=(n.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,10),b=n.replace(/\.[^.]*$/,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'file';return b+(e?'.'+e:'')}
 function uploadViaServer(file,type){return new Promise(function(res,rej){var x=new XMLHttpRequest(),t0=Date.now();x.open('POST','/api/admin/upload');x.withCredentials=true;
   x.setRequestHeader('Content-Type',type);x.setRequestHeader('X-Admin','1');x.setRequestHeader('X-Filename',encodeURIComponent(file.name));
   x.upload.onprogress=function(e){if(!e.lengthComputable)return;var pc=Math.round(e.loaded/e.total*100);upStatus('Uploading '+pc+'%'+(pc>=100?' – finishing…':''))};
@@ -206,19 +199,22 @@ function uploadViaServer(file,type){return new Promise(function(res,rej){var x=n
     rej(new Error(j.error==='bad_type'?'The server does not accept this file type.':j.error==='unauthorized'?'Your session expired – sign in again.':j.error||('Upload failed ('+x.status+').')))};
   x.onerror=function(){rej(new Error('Network error while uploading – check your connection and try again.'))};
   x.ontimeout=function(){rej(new Error('Upload timed out. Try a smaller file.'))};x.timeout=120000;x.send(file)})}
-function uploadFile(file){if(/^image\/(jpeg|png|webp|bmp)$/.test(file.type)){upStatus('Optimising image…');return uploadImage(file).then(function(u){return{url:u,type:'image/webp',name:file.name}})}
+function uploadFile(file){
   var ext=(file.name.split('.').pop()||'').toLowerCase(),type=file.type||MIMES[ext]||'application/octet-stream';
-  if(file.size>MAX_UPLOAD)return Promise.reject(new Error('This file is '+(file.size/1048576).toFixed(1)+' MB. The limit is '+(MAX_UPLOAD/1048576)+' MB – compress it and try again.'));
   upStatus('Preparing upload…');var t0=Date.now();
-  return (blobSdk||(blobSdk=import(BLOB_SDK))).then(function(m){
-    return m.upload('uploads/'+safeName(file.name),file,{access:'public',handleUploadUrl:'/api/admin/blob',contentType:type,multipart:file.size>8*1048576,
-      onUploadProgress:function(p){var pc=Math.round(p.percentage||0),sp=p.loaded/Math.max(1,(Date.now()-t0)/1000);
-        upStatus('Uploading '+pc+'% ('+(p.loaded/1048576).toFixed(1)+' / '+(p.total/1048576).toFixed(1)+' MB'+(pc<100?', '+(sp/1048576).toFixed(2)+' MB/s':'')+')'+(pc>=100?' – finishing…':''))}})
-  }).then(function(b){return{url:b.url,type:type,name:file.name}},function(e){
-    blobSdk=null;
-    if(file.size<=SERVER_MAX){upStatus('Retrying…');return uploadViaServer(file,type)}
+  /* original bytes go straight from the browser to Cloudflare R2 through a short-lived signed link */
+  return api('r2',{method:'POST',json:{name:safeName(file.name),type:type}}).then(function(s){
+    return new Promise(function(res,rej){var x=new XMLHttpRequest();x.open('PUT',s.uploadUrl);x.setRequestHeader('Content-Type',type);
+      x.upload.onprogress=function(e){if(!e.lengthComputable)return;var pc=Math.round(e.loaded/e.total*100),sp=e.loaded/Math.max(1,(Date.now()-t0)/1000);
+        upStatus('Uploading '+pc+'% ('+(e.loaded/1048576).toFixed(1)+' / '+(e.total/1048576).toFixed(1)+' MB'+(pc<100?', '+(sp/1048576).toFixed(2)+' MB/s':'')+')'+(pc>=100?' – finishing…':''))};
+      x.onload=function(){x.status>=200&&x.status<300?res({url:s.url,type:type,name:file.name}):rej(new Error('storage answered '+x.status))};
+      x.onerror=function(){rej(new Error('network error or R2 CORS not set for this site'))};
+      x.send(file)})
+  }).catch(function(e){
     var m=String(e&&e.message||e);
-    throw new Error(/unauthorized|401/.test(m)?'Your session expired – sign in again.':/bad_type|content type/i.test(m)?'This file type is not allowed.':'Upload failed: '+m)})}
+    if(e&&e.status===401||/unauthorized|401/.test(m))throw new Error('Your session expired – sign in again.');
+    if(file.size<=SERVER_MAX){upStatus('Retrying…');return uploadViaServer(file,type)}
+    throw new Error('Upload failed: '+m)})}
 
 /* generic modal form: fields [{k,label,type,value,hint}] */
 function modal(title,fields,onSave,opts){opts=opts||{};
@@ -278,7 +274,7 @@ function vWorks(v){var C=ST.site.crafts;
 function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
   modal(k>=0?'Edit work':'Add work to '+un(c.t),[
     {k:'t',label:'Title',value:cur.t},{k:'y',label:'Year / tag',value:cur.y},{k:'d',label:'Short note',type:'textarea',value:cur.d},
-    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'image, video, PDF, audio, document – any file'}],
+    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'}],
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
     var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}
@@ -289,7 +285,7 @@ function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
 function vCrafts(v){var C=ST.site.crafts;
   v.appendChild(el('h2',0,'Crafts'));v.appendChild(el('p','hint','The boxes in “Magic happens inside every craft”. Deleting a craft also deletes its works.'));
   var bar=el('div','bar'),add=el('button','btn pri','+ Add craft');add.onclick=function(){craftForm(-1)};bar.appendChild(add);v.appendChild(bar);
-  C.forEach(function(c,k){var r=el('div','row'),tx=el('div','tx');tx.appendChild(el('b',0,un(c.t)));tx.appendChild(el('small',0,c.n+' · '+((ST.works[c.n]||[]).length)+' works'));r.appendChild(tx);
+  C.forEach(function(c,k){var r=el('div','row'),tx=el('div','tx');if(c.cov){var th=el('img');th.src=c.cov;th.alt='';th.style.cssText='width:64px;height:40px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex-shrink:0';r.appendChild(th)}tx.appendChild(el('b',0,un(c.t)));tx.appendChild(el('small',0,c.n+' · '+((ST.works[c.n]||[]).length)+' works'+(c.cov?' · cover set':' · no cover')));r.appendChild(tx);
     var a=el('div','acts'),u=el('button','btn sm','↑'),dn=el('button','btn sm','↓'),e=el('button','btn sm','Edit'),d=el('button','btn sm danger','Delete');
     u.onclick=function(){if(move(C,k,-1))saveContent().then(render).catch(fail)};dn.onclick=function(){if(move(C,k,1))saveContent().then(render).catch(fail)};e.onclick=function(){craftForm(k)};
     confirmBtn(d,'Delete',function(){if(C.length<2){toast('Keep at least one craft',true);return}C.splice(k,1);delete ST.works[c.n];craft=0;saveContent().then(render).catch(fail)});
@@ -297,16 +293,19 @@ function vCrafts(v){var C=ST.site.crafts;
 function craftForm(k){var C=ST.site.crafts,cur=k>=0?C[k]:null,hs=cur?hexes(cur.g):[];
   modal(k>=0?'Edit craft':'Add craft',[
     {k:'n',label:'Short name',value:cur&&cur.n,hint:'e.g. Photography'},{k:'t',label:'Box title',value:cur&&un(cur.t)},
-    {k:'d',label:'Description',type:'textarea',value:cur&&un(cur.d)},{k:'b',label:'Bullet points',type:'textarea',value:cur?cur.b.map(un).join('\n'):'',hint:'one per line'},
-    {k:'c',label:'Accent colour',type:'color',value:cur&&cur.c||'#2f6fd0'},{k:'g1',label:'Gradient start',type:'color',value:hs[0]||'#2f6fd0'},{k:'g2',label:'Gradient end',type:'color',value:hs[1]||'#7b4de0'}].concat(
-      [{k:'im',label:'Cover image',type:'file',hint:'shown on the craft box on the home page',preview:cur&&cur.img||''}],
-      cur&&cur.img?[{k:'imr',label:'Remove current cover image',type:'checkbox'}]:[],
-[]),
+    {k:'d',label:'Description',type:'textarea',value:cur&&un(cur.d)},
+    {k:'tg',label:'Cover tagline',value:cur&&un(cur.tg),hint:'short line over the cover image'},
+    {k:'b',label:'Bullet points',type:'textarea',value:cur?cur.b.map(un).join('\n'):'',hint:'one per line'},
+    {k:'c',label:'Accent colour',type:'color',value:cur&&cur.c||'#2f6fd0'},{k:'g1',label:'Gradient start',type:'color',value:hs[0]||'#2f6fd0'},{k:'g2',label:'Gradient end',type:'color',value:hs[1]||'#7b4de0'},
+    {k:'cv',label:'Cover image',type:'file',hint:'banner at the top of the craft page',preview:cur&&cur.cov||''}].concat(
+      cur&&cur.cov?[{k:'cvr',label:'Remove current cover image',type:'checkbox'}]:[],
+      [{k:'im',label:'Box image',type:'file',hint:'shown on the craft box on the home page',preview:cur&&cur.img||''}],
+      cur&&cur.img?[{k:'imr',label:'Remove current box image',type:'checkbox'}]:[]),
   function(F){var n=F.n.value.trim(),t=F.t.value.trim();if(!n||!t)return 'Name and box title are required.';
     if(C.some(function(x,i){return i!==k&&x.n.toLowerCase()===n.toLowerCase()}))return 'Another craft already uses that name.';
     var up=function(inp,rm,key){return inp.files[0]?uploadImage(inp.files[0]):Promise.resolve(rm&&rm.checked?'':(cur&&cur[key])||'')};
-    return up(F.im,F.imr,'img').then(function(a){return Promise.resolve(cur&&cur.cov&&!(F.imr&&F.imr.checked)&&!F.im.files[0]?cur.cov:'').then(function(b){
-      var o={n:n,c:F.c.value,g:'linear-gradient(135deg,'+F.g1.value+','+F.g2.value+')',t:esc(t),d:esc(F.d.value.trim()),b:F.b.value.split('\n').map(function(x){return esc(x.trim())}).filter(Boolean)};
+    return up(F.im,F.imr,'img').then(function(a){return up(F.cv,F.cvr,'cov').then(function(b){
+      var o={n:n,c:F.c.value,g:'linear-gradient(135deg,'+F.g1.value+','+F.g2.value+')',t:esc(t),d:esc(F.d.value.trim()),tg:esc(F.tg.value.trim()),b:F.b.value.split('\n').map(function(x){return esc(x.trim())}).filter(Boolean)};
       if(a)o.img=a;if(b)o.cov=b;
       var old=cur&&cur.n;if(k>=0)C[k]=o;else C.push(o);if(old&&old!==n&&ST.works[old]){ST.works[n]=ST.works[old];delete ST.works[old]}
       return saveContent().then(render).then(function(){return null})})})})}
