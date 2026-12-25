@@ -5,7 +5,7 @@ import {
 import { defaults } from '../../lib/defaults.js';
 
 const SERVER_MAX = 4 * 1024 * 1024;      // Vercel functions accept ~4.5 MB request bodies
-const DIRECT_MAX = 100 * 1024 * 1024;    // browser -> Blob direct uploads
+const DIRECT_MAX = 5 * 1024 * 1024 * 1024;   // 5 GB  // browser -> Blob direct uploads
 
 // One handler for every /api/admin/* route.
 async function handler(req) {
@@ -42,12 +42,11 @@ async function handler(req) {
         request: req,
         onBeforeGenerateToken: async (pathname) => {
           if (!/^uploads\/[a-z0-9._-]{1,120}$/.test(pathname)) throw new Error('bad_path');
-          return {
-            allowedContentTypes: ALLOWED_TYPES,
-            maximumSizeInBytes: DIRECT_MAX,
-            addRandomSuffix: true,
-            cacheControlMaxAge: 31536000,
-          };
+            return {
+              maximumSizeInBytes: DIRECT_MAX,
+              addRandomSuffix: true,
+              cacheControlMaxAge: 31536000,
+            };
         },
         onUploadCompleted: async () => {},
       });
