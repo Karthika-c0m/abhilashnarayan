@@ -662,10 +662,15 @@ html.rpl{overflow:hidden}
  /* From Uiverse.io by Nawsome - https://uiverse.io/Nawsome/wet-mayfly-23 | MIT License, Copyright (c) Nawsome */
  var HAMSTER='<div class="wkld" aria-label="Loading PDF" role="img"><div class="wheel"></div><div class="hamster"><div class="hamster__body"><div class="hamster__head"><div class="hamster__ear"></div><div class="hamster__eye"></div><div class="hamster__nose"></div></div><div class="hamster__limb hamster__limb--fr"></div><div class="hamster__limb hamster__limb--fl"></div><div class="hamster__limb hamster__limb--br"></div><div class="hamster__limb hamster__limb--bl"></div><div class="hamster__tail"></div></div></div><div class="spoke"></div></div>';
  function pdfView(u){var box=document.createElement('div');box.className='wkpdf';box.innerHTML='<div class="wkldw">'+HAMSTER+'</div>';
-  loadPdfJs().then(function(L){return L.getDocument(u).promise}).then(function(d){var i=1,n=d.numPages;
-   (function next(){if(i>n)return;d.getPage(i++).then(function(p){var w0=box.clientWidth-20||Math.min(innerWidth*.9,900),v1=p.getViewport({scale:1}),sc=w0/v1.width,vp=p.getViewport({scale:sc*Math.min(devicePixelRatio||1,2)}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);return p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise.then(function(){var l=box.querySelector('.wkldw');if(l)l.remove();next()})})})()
-  }).catch(function(err){console.error('PDF preview failed:',err);box.textContent='Preview unavailable right now.'});
-  return box}
+ loadPdfJs().then(function(L){return L.getDocument({url:u,disableAutoFetch:true,disableStream:true,rangeChunkSize:262144}).promise}).then(function(d){
+  return d.getPage(1).then(function(first){var v=first.getViewport({scale:1});
+   var io=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;var c=e.target;io.unobserve(c);
+    d.getPage(+c.dataset.n).then(function(p){var b=p.getViewport({scale:1}),vp=p.getViewport({scale:(box.clientWidth-20)/b.width*Math.min(devicePixelRatio||1,2)});
+     c.width=vp.width;c.height=vp.height;p.render({canvasContext:c.getContext('2d'),viewport:vp})})})},{root:box,rootMargin:'600px'});
+   box.textContent='';
+   for(var n=1;n<=d.numPages;n++){var c=document.createElement('canvas');c.dataset.n=n;c.width=v.width;c.height=v.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);io.observe(c)}})
+ }).catch(function(err){console.error('PDF preview failed:',err);box.textContent='Preview unavailable right now.'});
+ return box}
  var IM=/^(jpe?g|png|gif|webp|avif|svg|bmp|ico)$/,VI=/^(mp4|webm|mov|m4v|ogv)$/,AU=/^(mp3|wav|ogg|m4a|aac|flac)$/,TX=/^(txt|md|csv|json)$/;
  function ext(w){var n=String(w.fn||w.img||'').split(/[?#]/)[0].toLowerCase(),m=n.match(/\.([a-z0-9]{1,5})$/);return m?m[1]:''}
  function kind(w){var t=String(w.ft||'').toLowerCase(),e=ext(w);
