@@ -623,13 +623,47 @@ html.rpl{overflow:hidden}
 /* true full screen: hide the info panel and Back button, media fills the screen */
 .wlb:fullscreen .wlbi{display:none}.wlb:fullscreen .wlbb{display:none}.wlb:fullscreen .wlbp{flex:1 1 100%;height:100%}
 .wlb:-webkit-full-screen .wlbi{display:none}.wlb:-webkit-full-screen .wlbb{display:none}.wlb:-webkit-full-screen .wlbp{flex:1 1 100%;height:100%}
+/* From Uiverse.io by Nawsome - https://uiverse.io/Nawsome/wet-mayfly-23
+   MIT License, Copyright (c) Nawsome */
+.wkld{--dur:1s;position:relative;width:12em;height:12em;font-size:14px}
+.wkld .wheel,.wkld .hamster,.wkld .hamster div,.wkld .spoke{position:absolute}
+.wkld .wheel,.wkld .spoke{border-radius:50%;top:0;left:0;width:100%;height:100%}
+.wkld .wheel{background:radial-gradient(100% 100% at center,hsla(0,0%,60%,0) 47.8%,hsl(0,0%,60%) 48%);z-index:2}
+.wkld .hamster{animation:wk-hamster var(--dur) ease-in-out infinite;top:50%;left:calc(50% - 3.5em);width:7em;height:3.75em;transform:rotate(4deg) translate(-0.8em,1.85em);transform-origin:50% 0;z-index:1}
+.wkld .hamster__head{animation:wk-hamsterHead var(--dur) ease-in-out infinite;background:hsl(30,90%,55%);border-radius:70% 30% 0 100% / 40% 25% 25% 60%;box-shadow:0 -0.25em 0 hsl(30,90%,80%) inset,0.75em -1.55em 0 hsl(30,90%,90%) inset;top:0;left:-2em;width:2.75em;height:2.5em;transform-origin:100% 50%}
+.wkld .hamster__ear{animation:wk-hamsterEar var(--dur) ease-in-out infinite;background:hsl(0,90%,85%);border-radius:50%;box-shadow:-0.25em 0 hsl(30,90%,55%) inset;top:-0.25em;right:-0.25em;width:0.75em;height:0.75em;transform-origin:50% 75%}
+.wkld .hamster__eye{animation:wk-hamsterEye var(--dur) linear infinite;background-color:hsl(0,0%,0%);border-radius:50%;top:0.375em;left:1.25em;width:0.5em;height:0.5em}
+.wkld .hamster__nose{background:hsl(0,90%,75%);border-radius:35% 65% 85% 15% / 70% 50% 50% 30%;top:0.75em;left:0;width:0.2em;height:0.25em}
+.wkld .hamster__body{animation:wk-hamsterBody var(--dur) ease-in-out infinite;background:hsl(30,90%,90%);border-radius:50% 30% 50% 30% / 15% 60% 40% 40%;box-shadow:0.1em 0.75em 0 hsl(30,90%,55%) inset,0.15em -0.5em 0 hsl(30,90%,80%) inset;top:0.25em;left:2em;width:4.5em;height:3em;transform-origin:17% 50%;transform-style:preserve-3d}
+.wkld .hamster__limb--fr,.wkld .hamster__limb--fl{clip-path:polygon(0 0,100% 0,70% 80%,60% 100%,0% 100%,40% 80%);top:2em;left:0.5em;width:1em;height:1.5em;transform-origin:50% 0}
+.wkld .hamster__limb--fr{animation:wk-hamsterFRLimb var(--dur) linear infinite;background:linear-gradient(hsl(30,90%,80%) 80%,hsl(0,90%,75%) 80%);transform:rotate(15deg) translateZ(-1px)}
+.wkld .hamster__limb--fl{animation:wk-hamsterFLLimb var(--dur) linear infinite;background:linear-gradient(hsl(30,90%,90%) 80%,hsl(0,90%,85%) 80%);transform:rotate(15deg)}
+.wkld .hamster__limb--br,.wkld .hamster__limb--bl{border-radius:0.75em 0.75em 0 0;clip-path:polygon(0 0,100% 0,100% 30%,70% 90%,70% 100%,30% 100%,40% 90%,0% 30%);top:1em;left:2.8em;width:1.5em;height:2.5em;transform-origin:50% 30%}
+.wkld .hamster__limb--br{animation:wk-hamsterBRLimb var(--dur) linear infinite;background:linear-gradient(hsl(30,90%,80%) 90%,hsl(0,90%,75%) 90%);transform:rotate(-25deg) translateZ(-1px)}
+.wkld .hamster__limb--bl{animation:wk-hamsterBLLimb var(--dur) linear infinite;background:linear-gradient(hsl(30,90%,90%) 90%,hsl(0,90%,85%) 90%);transform:rotate(-25deg)}
+.wkld .hamster__tail{animation:wk-hamsterTail var(--dur) linear infinite;background:hsl(0,90%,85%);border-radius:0.25em 50% 50% 0.25em;box-shadow:0 -0.2em 0 hsl(0,90%,75%) inset;top:1.5em;right:-0.5em;width:1em;height:0.5em;transform:rotate(30deg) translateZ(-1px);transform-origin:0.25em 0.25em}
+.wkld .spoke{animation:wk-spoke var(--dur) linear infinite;background:radial-gradient(100% 100% at center,hsl(0,0%,60%) 4.8%,hsla(0,0%,60%,0) 5%),linear-gradient(hsla(0,0%,55%,0) 46.9%,hsl(0,0%,65%) 47% 52.9%,hsla(0,0%,65%,0) 53%) 50% 50% / 99% 99% no-repeat}
+@keyframes wk-hamster{from,to{transform:rotate(4deg) translate(-0.8em,1.85em)}50%{transform:rotate(0) translate(-0.8em,1.85em)}}
+@keyframes wk-hamsterHead{from,25%,50%,75%,to{transform:rotate(0)}12.5%,37.5%,62.5%,87.5%{transform:rotate(8deg)}}
+@keyframes wk-hamsterEye{from,90%,to{transform:scaleY(1)}95%{transform:scaleY(0)}}
+@keyframes wk-hamsterEar{from,25%,50%,75%,to{transform:rotate(0)}12.5%,37.5%,62.5%,87.5%{transform:rotate(12deg)}}
+@keyframes wk-hamsterBody{from,25%,50%,75%,to{transform:rotate(0)}12.5%,37.5%,62.5%,87.5%{transform:rotate(-2deg)}}
+@keyframes wk-hamsterFRLimb{from,25%,50%,75%,to{transform:rotate(50deg) translateZ(-1px)}12.5%,37.5%,62.5%,87.5%{transform:rotate(-30deg) translateZ(-1px)}}
+@keyframes wk-hamsterFLLimb{from,25%,50%,75%,to{transform:rotate(-30deg)}12.5%,37.5%,62.5%,87.5%{transform:rotate(50deg)}}
+@keyframes wk-hamsterBRLimb{from,25%,50%,75%,to{transform:rotate(-60deg) translateZ(-1px)}12.5%,37.5%,62.5%,87.5%{transform:rotate(20deg) translateZ(-1px)}}
+@keyframes wk-hamsterBLLimb{from,25%,50%,75%,to{transform:rotate(20deg)}12.5%,37.5%,62.5%,87.5%{transform:rotate(-60deg)}}
+@keyframes wk-hamsterTail{from,25%,50%,75%,to{transform:rotate(30deg) translateZ(-1px)}12.5%,37.5%,62.5%,87.5%{transform:rotate(10deg) translateZ(-1px)}}
+@keyframes wk-spoke{from{transform:rotate(0)}to{transform:rotate(-1turn)}}
+.wkpdf{position:relative}.wkldw{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 </style><script>window.WK=(function(){
  document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
  document.addEventListener('dragstart',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
  var pj;function loadPdfJs(){return pj||(pj=new Promise(function(res,rej){if(window.pdfjsLib)return res(window.pdfjsLib);var x=document.createElement('script');x.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';x.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};x.onerror=rej;document.head.appendChild(x)}))}
- function pdfView(u){var box=document.createElement('div');box.className='wkpdf';box.textContent='Loading\u2026';
-  loadPdfJs().then(function(L){return L.getDocument(u).promise}).then(function(d){box.textContent='';var i=1,n=d.numPages;
-   (function next(){if(i>n)return;d.getPage(i++).then(function(p){var w0=box.clientWidth-20||Math.min(innerWidth*.9,900),v1=p.getViewport({scale:1}),sc=w0/v1.width,vp=p.getViewport({scale:sc*Math.min(devicePixelRatio||1,2)}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);return p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise.then(next)})})()
+ /* From Uiverse.io by Nawsome - https://uiverse.io/Nawsome/wet-mayfly-23 | MIT License, Copyright (c) Nawsome */
+ var HAMSTER='<div class="wkld" aria-label="Loading PDF" role="img"><div class="wheel"></div><div class="hamster"><div class="hamster__body"><div class="hamster__head"><div class="hamster__ear"></div><div class="hamster__eye"></div><div class="hamster__nose"></div></div><div class="hamster__limb hamster__limb--fr"></div><div class="hamster__limb hamster__limb--fl"></div><div class="hamster__limb hamster__limb--br"></div><div class="hamster__limb hamster__limb--bl"></div><div class="hamster__tail"></div></div></div><div class="spoke"></div></div>';
+ function pdfView(u){var box=document.createElement('div');box.className='wkpdf';box.innerHTML='<div class="wkldw">'+HAMSTER+'</div>';
+  loadPdfJs().then(function(L){return L.getDocument(u).promise}).then(function(d){var i=1,n=d.numPages;
+   (function next(){if(i>n)return;d.getPage(i++).then(function(p){var w0=box.clientWidth-20||Math.min(innerWidth*.9,900),v1=p.getViewport({scale:1}),sc=w0/v1.width,vp=p.getViewport({scale:sc*Math.min(devicePixelRatio||1,2)}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);return p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise.then(function(){var l=box.querySelector('.wkldw');if(l)l.remove();next()})})})()
   }).catch(function(err){console.error('PDF preview failed:',err);box.textContent='Preview unavailable right now.'});
   return box}
  var IM=/^(jpe?g|png|gif|webp|avif|svg|bmp|ico)$/,VI=/^(mp4|webm|mov|m4v|ogv)$/,AU=/^(mp3|wav|ogg|m4a|aac|flac)$/,TX=/^(txt|md|csv|json)$/;
