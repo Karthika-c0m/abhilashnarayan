@@ -619,7 +619,15 @@ html.rpl{overflow:hidden}
 .wlbp .wkft{width:min(420px,80%);height:auto;border-radius:18px;padding:40px 20px}.wlbp .wkft b{font-size:64px}
 .wlbi,:root[data-theme="light"] .wlbi{flex:0 0 auto;max-height:34vh;overflow:auto;padding:14px clamp(16px,4vw,40px) calc(16px + env(safe-area-inset-bottom,0px));background:#0b0f11}
 :root[data-theme="light"] .wlbi small{color:#c6ff3d}:root[data-theme="light"] .wlbi p{color:#9aa3a8}.wlbi p{max-width:80ch}
-.wlbf{right:58px}.wlbl{margin-right:10px}</style><script>window.WK=(function(){
+.wlbf{right:58px}.wlbl{margin-right:10px}.wkpdf{width:100%;height:100%;overflow:auto;background:#1a1a1a;padding:10px;box-sizing:border-box;color:#aaa;-webkit-user-select:none;user-select:none}.wkpdf canvas{display:block;margin:0 auto 12px;background:#fff;max-width:100%;pointer-events:none}.wkpdf iframe{width:100%;height:100%;border:0}</style><script>window.WK=(function(){
+ document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
+ document.addEventListener('dragstart',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
+ var pj;function loadPdfJs(){return pj||(pj=new Promise(function(res,rej){if(window.pdfjsLib)return res(window.pdfjsLib);var x=document.createElement('script');x.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';x.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};x.onerror=rej;document.head.appendChild(x)}))}
+ function pdfView(u){var box=document.createElement('div');box.className='wkpdf';box.textContent='Loading\u2026';
+  loadPdfJs().then(function(L){return L.getDocument(u).promise}).then(function(d){box.textContent='';var i=1,n=d.numPages;
+   (function next(){if(i>n)return;d.getPage(i++).then(function(p){var w0=box.clientWidth-20||Math.min(innerWidth*.9,900),v1=p.getViewport({scale:1}),sc=w0/v1.width,vp=p.getViewport({scale:sc*Math.min(devicePixelRatio||1,2)}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);return p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise.then(next)})})()
+  }).catch(function(){box.textContent='';var f=document.createElement('iframe');f.src=u+'#toolbar=0&navpanes=0';box.appendChild(f)});
+  return box}
  var IM=/^(jpe?g|png|gif|webp|avif|svg|bmp|ico)$/,VI=/^(mp4|webm|mov|m4v|ogv)$/,AU=/^(mp3|wav|ogg|m4a|aac|flac)$/,TX=/^(txt|md|csv|json)$/;
  function ext(w){var n=String(w.fn||w.img||'').split(/[?#]/)[0].toLowerCase(),m=n.match(/\.([a-z0-9]{1,5})$/);return m?m[1]:''}
  function kind(w){var t=String(w.ft||'').toLowerCase(),e=ext(w);
@@ -630,9 +638,10 @@ html.rpl{overflow:hidden}
  function mk(t,c){var x=document.createElement(t);if(c)x.className=c;return x}
  function media(w,full){var k=kind(w),u=w.img,e;
   if(k==='image'){e=mk('img');e.src=u;e.alt=w.t||'';e.draggable=false;if(!full)e.loading='lazy';return e}
-  if(k==='video'){e=mk('video');e.src=full?u:u+'#t=0.1';e.preload='metadata';e.playsInline=true;if(full)e.controls=true;else e.muted=true;return e}
-  if(full&&k==='audio'){e=mk('audio');e.src=u;e.controls=true;return e}
-  if(full&&(k==='pdf'||k==='text')){e=mk('iframe');e.src=u;e.title=w.t||'';return e}
+  if(k==='video'){e=mk('video');e.src=full?u:u+'#t=0.1';e.preload='metadata';e.playsInline=true;if(full){e.controls=true;e.setAttribute('controlsList','nodownload');e.disablePictureInPicture=true}else e.muted=true;return e}
+  if(full&&k==='audio'){e=mk('audio');e.src=u;e.controls=true;e.setAttribute('controlsList','nodownload');return e}
+  if(full&&k==='pdf')return pdfView(u);
+  if(full&&k==='text'){e=mk('iframe');e.src=u;e.title=w.t||'';return e}
   e=mk('div','wkft');var b=mk('b');b.textContent=(ext(w)||k).slice(0,5).toUpperCase();e.appendChild(b);
   if(w.fn){var s=mk('small');s.textContent=w.fn;e.appendChild(s)}return e}
  return{kind:kind,media:media}})();</script></head><body><div class="pt" id="pt"><span>AN.</span><i></i></div><div class="pre" id="pre"><div><span>AN.</span><i></i></div></div><i class="bar"></i>
@@ -744,7 +753,6 @@ function wkView(s,list,k){var o=el('div','wlb'),bx=el('div','wlbx'),x=el('button
  [x,bb,pr,nx].forEach(function(n){n.type='button'});var fs=el('button','wlbc wlbf','\u26f6');fs.type='button';fs.setAttribute('aria-label','Full screen');x.setAttribute('aria-label','Close');bb.setAttribute('aria-label','Back to all works');pr.setAttribute('aria-label','Previous work');nx.setAttribute('aria-label','Next work');
  function paint(){var w=list[k]||{};pv.textContent='';pv.style.setProperty('--g',s.g);if(w.img)pv.appendChild(WK.media(w,1));else pv.textContent=s.n;
   inf.textContent='';inf.appendChild(el('small',0,(w.y||'Case 0'+(k+1))+'  \u00b7  '+(k+1)+' / '+list.length));inf.appendChild(el('h3',0,w.t||'Sample project '+(k+1)));inf.appendChild(el('p',0,w.d||'Replace with your own work: image, year and link.'));
-  if(w.img&&WK.kind(w)!=='image'){var dl=el('a','wlbl','Download \u2193');dl.href=w.img;dl.download=w.fn||'';dl.target='_blank';dl.rel='noopener';inf.appendChild(dl)}
   if(w.link){var a=el('a','wlbl','Open project \u2197');a.href=w.link;a.target='_blank';a.rel='noopener';inf.appendChild(a)}
   pr.hidden=k<=0;nx.hidden=k>=list.length-1;bx.scrollTop=0}
  function go(d){var n=k+d;if(n<0||n>=list.length)return;k=n;paint()}
