@@ -626,7 +626,7 @@ html.rpl{overflow:hidden}
  function pdfView(u){var box=document.createElement('div');box.className='wkpdf';box.textContent='Loading\u2026';
   loadPdfJs().then(function(L){return L.getDocument(u).promise}).then(function(d){box.textContent='';var i=1,n=d.numPages;
    (function next(){if(i>n)return;d.getPage(i++).then(function(p){var w0=box.clientWidth-20||Math.min(innerWidth*.9,900),v1=p.getViewport({scale:1}),sc=w0/v1.width,vp=p.getViewport({scale:sc*Math.min(devicePixelRatio||1,2)}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width='100%';c.style.height='auto';box.appendChild(c);return p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise.then(next)})})()
-  }).catch(function(){box.textContent='';var f=document.createElement('iframe');f.src=u+'#toolbar=0&navpanes=0';box.appendChild(f)});
+  }).catch(function(err){console.error('PDF preview failed:',err);box.textContent='Preview unavailable right now.'});
   return box}
  var IM=/^(jpe?g|png|gif|webp|avif|svg|bmp|ico)$/,VI=/^(mp4|webm|mov|m4v|ogv)$/,AU=/^(mp3|wav|ogg|m4a|aac|flac)$/,TX=/^(txt|md|csv|json)$/;
  function ext(w){var n=String(w.fn||w.img||'').split(/[?#]/)[0].toLowerCase(),m=n.match(/\.([a-z0-9]{1,5})$/);return m?m[1]:''}
