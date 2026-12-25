@@ -619,7 +619,11 @@ html.rpl{overflow:hidden}
 .wlbp .wkft{width:min(420px,80%);height:auto;border-radius:18px;padding:40px 20px}.wlbp .wkft b{font-size:64px}
 .wlbi,:root[data-theme="light"] .wlbi{flex:0 0 auto;max-height:34vh;overflow:auto;padding:14px clamp(16px,4vw,40px) calc(16px + env(safe-area-inset-bottom,0px));background:#0b0f11}
 :root[data-theme="light"] .wlbi small{color:#c6ff3d}:root[data-theme="light"] .wlbi p{color:#9aa3a8}.wlbi p{max-width:80ch}
-.wlbf{right:58px}.wlbl{margin-right:10px}.wkpdf{width:100%;height:100%;overflow:auto;background:#1a1a1a;padding:10px;box-sizing:border-box;color:#aaa;-webkit-user-select:none;user-select:none}.wkpdf canvas{display:block;margin:0 auto 12px;background:#fff;max-width:100%;pointer-events:none}.wkpdf iframe{width:100%;height:100%;border:0}</style><script>window.WK=(function(){
+.wlbf{right:58px}.wlbl{margin-right:10px}.wkpdf{width:100%;height:100%;overflow:auto;background:#1a1a1a;padding:10px;box-sizing:border-box;color:#aaa;-webkit-user-select:none;user-select:none}.wkpdf canvas{display:block;margin:0 auto 12px;background:#fff;max-width:100%;pointer-events:none}.wkpdf iframe{width:100%;height:100%;border:0}
+/* true full screen: hide the info panel and Back button, media fills the screen */
+.wlb:fullscreen .wlbi{display:none}.wlb:fullscreen .wlbb{display:none}.wlb:fullscreen .wlbp{flex:1 1 100%;height:100%}
+.wlb:-webkit-full-screen .wlbi{display:none}.wlb:-webkit-full-screen .wlbb{display:none}.wlb:-webkit-full-screen .wlbp{flex:1 1 100%;height:100%}
+</style><script>window.WK=(function(){
  document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
  document.addEventListener('dragstart',function(e){if(e.target.closest&&e.target.closest('.wlbp,.wkpdf'))e.preventDefault()});
  var pj;function loadPdfJs(){return pj||(pj=new Promise(function(res,rej){if(window.pdfjsLib)return res(window.pdfjsLib);var x=document.createElement('script');x.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';x.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};x.onerror=rej;document.head.appendChild(x)}))}
