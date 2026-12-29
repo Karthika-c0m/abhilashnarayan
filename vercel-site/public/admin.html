@@ -281,13 +281,11 @@ function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
   modal(k>=0?'Edit work':'Add work to '+un(c.t),[
     {k:'t',label:'Title',value:cur.t},{k:'y',label:'Year / tag',value:cur.y},{k:'d',label:'Short note',type:'textarea',value:cur.d},
     {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'},
-    {k:'cvf',label:cur.cv?'Replace cover page image':'Cover page image (optional)',type:'file',accept:'image/jpeg,image/png,image/webp,image/gif,image/avif',preview:cur.cv?cur.cv.img:'',live:true},
-    {k:'cvt',label:'Cover title',value:cur.cv&&cur.cv.t!==cur.t?cur.cv.t:'',hint:'blank = same as Title'},
-    {k:'cvd',label:'Cover description',type:'textarea',value:cur.cv&&cur.cv.d!==cur.d?cur.cv.d:'',hint:'blank = same as Short note'}]
+    {k:'cvf',label:cur.cv?'Replace cover page image':'Cover page image (optional)',type:'file',accept:'image/jpeg,image/png,image/webp,image/gif,image/avif',preview:cur.cv?cur.cv.img:'',live:true},]
     .concat(cur.cv?[{k:'cvr',label:'Delete current cover page',type:'checkbox'}]:[]),
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
-    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var th=fo?thUrl:cur.th;if(th)w.th=th;var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:F.cvt.value.trim()||w.t,d:F.cvd.value.trim()||w.d};
+    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var th=fo?thUrl:cur.th;if(th)w.th=th;var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:cur.cv&&cur.cv.t!==cur.t?cur.cv.t:w.t,d:cur.cv&&cur.cv.d!==cur.d?cur.cv.d:w.d};
       var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(function(){return w.cv?api('content').then(function(r){
         if(!((r.works||{})[c.n]||[]).some(function(x){return x.cv&&x.cv.img===w.cv.img}))throw new Error('Saved, but the server did not keep the cover page. Check api/admin/content.')}):null}).then(function(){render();return null})};
     var f=F.img.files[0],cf=F.cvf.files[0],cvUrl='',thUrl='';
