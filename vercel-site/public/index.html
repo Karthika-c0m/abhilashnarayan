@@ -817,7 +817,14 @@ function openDoor(s,el){var r=el.getBoundingClientRect(),h=sc.getBoundingClientR
 
 // ---- admin CRUD (owner/editors only; works saved in works.json) ----
 var W={},ADMIN=false,CL=window.claude;
-fetch('works.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():{}}).then(function(j){W=j||{}}).catch(function(){});
+var wSeen='';
+function loadW(){fetch('works.json',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){if(!t||t===wSeen)return;W=JSON.parse(t)||{};wSeen=t;
+  /* redraw any craft that is already open, then fetch the small previews ahead of time */
+  Array.prototype.forEach.call(det.querySelectorAll('.stack'),function(st){renderStack(st._s)});
+  if(!(navigator.connection&&navigator.connection.saveData))[].concat.apply([],Object.keys(W).map(function(k){return W[k]})).map(function(w){return(w.cv&&w.cv.img)||w.th}).filter(Boolean).slice(0,12).forEach(function(u){new Image().src=u})}).catch(function(){})}
+setTimeout(loadW,0);
+/* pick up new uploads when a visitor comes back to the tab */
+document.addEventListener('visibilitychange',function(){if(!document.hidden)loadW()});
 fetch('site.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j)return;
   if(j.timeline&&j.timeline.length&&window.__setTl)window.__setTl(j.timeline);
  if(Array.isArray(j.crafts)&&window.__setCr)window.__setCr(j.crafts)}).catch(function(){});
@@ -851,7 +858,7 @@ function renderStack(s){var st=stkOf(s);if(!st)return;st.textContent='';var list
   if(1){c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Open '+(w.t||'Sample project '+(k+1)));
    c.onclick=function(ev){if(ev.target.closest('.ctl'))return;wkView(s,list,k)};
    c.onkeydown=function(ev){if((ev.key==='Enter'||ev.key===' ')&&!ev.target.closest('.ctl')){ev.preventDefault();wkView(s,list,k)}}}
-  var cv=w.cv&&w.cv.img?w.cv:null,pv=el('div','pv',w.img||cv?null:s.n);pv.style.setProperty('--g',s.g);if(cv){var ci=el('img');ci.src=cv.img;ci.alt=cv.t||'';ci.loading='lazy';ci.draggable=false;ci.onerror=function(){ci.remove();if(w.img)pv.appendChild(WK.media(w,0));else pv.textContent=s.n};pv.appendChild(ci)}else if(w.img)pv.appendChild(WK.media(w,0));
+  var cv=w.cv&&w.cv.img?w.cv:null,pv=el('div','pv',w.img||cv?null:s.n);pv.style.setProperty('--g',s.g);if(cv){var ci=el('img');ci.src=cv.img;ci.alt=cv.t||'';ci.loading='lazy';ci.draggable=false;ci.onerror=function(){ci.remove();if(w.img)pv.appendChild(WK.media(w,0));else pv.textContent=s.n};pv.appendChild(ci)}else if(w.th){var ti=el('img');ti.src=w.th;ti.alt=w.t||'';ti.loading='lazy';ti.draggable=false;ti.onerror=function(){ti.replaceWith(WK.media(w,0))};pv.appendChild(ti)}else if(w.img)pv.appendChild(WK.media(w,0));
   var b=el('div','inf');b.appendChild(el('small',0,w.y||'Case 0'+(k+1)));b.appendChild(el('h3',0,(cv&&cv.t)||w.t||'Sample project '+(k+1)));b.appendChild(el('p',0,cv?cv.d:w.d||'Replace with your own work: image, year and link.'));
   c.appendChild(pv);c.appendChild(b);
   if(ADMIN&&real){var ct=el('div','ctl'),e=el('button',0,'Edit'),d=el('button',0,'Delete');e.onclick=function(ev){ev.preventDefault();form(s,k)};

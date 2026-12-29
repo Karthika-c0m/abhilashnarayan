@@ -185,6 +185,12 @@ function saveContent(){return api('content',{method:'PUT',json:{works:ST.works,s
 
 /* images are uploaded as the original file: no resizing, no re-encoding, so no quality loss */
 function uploadImage(file){return uploadFile(file).then(function(u){return u.url})}
+/* smaller WebP copy for fast loading; gives back the original if it cannot shrink it (GIF and SVG are left alone) */
+function shrinkImage(file,max){
+  if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)||!window.createImageBitmap)return Promise.resolve(file);
+  return createImageBitmap(file).then(function(b){var k=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
+    return new Promise(function(res){c.toBlob(function(o){res(o&&o.type==='image/webp'&&o.size<file.size?new File([o],file.name.replace(/\.[^.]*$/,'')+'-web.webp',{type:'image/webp'}):file)},'image/webp',.85)})}).catch(function(){return file})}
 
 /* any file type, any size, original bytes: goes straight to Vercel Blob (multipart for big files) */
 var MIMES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff',heic:'image/heic',zip:'application/zip',psd:'image/vnd.adobe.photoshop',m4a:'audio/mp4',ogg:'audio/ogg',flac:'audio/flac',pdf:'application/pdf',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mp3:'audio/mpeg',wav:'audio/wav',txt:'text/plain',csv:'text/csv',json:'application/json',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
@@ -281,12 +287,13 @@ function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
     .concat(cur.cv?[{k:'cvr',label:'Delete current cover page',type:'checkbox'}]:[]),
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
-    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:F.cvt.value.trim()||w.t,d:F.cvd.value.trim()||w.d};
+    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var th=fo?thUrl:cur.th;if(th)w.th=th;var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:F.cvt.value.trim()||w.t,d:F.cvd.value.trim()||w.d};
       var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(function(){return w.cv?api('content').then(function(r){
         if(!((r.works||{})[c.n]||[]).some(function(x){return x.cv&&x.cv.img===w.cv.img}))throw new Error('Saved, but the server did not keep the cover page. Check api/admin/content.')}):null}).then(function(){render();return null})};
-    var f=F.img.files[0],cf=F.cvf.files[0],cvUrl='';
+    var f=F.img.files[0],cf=F.cvf.files[0],cvUrl='',thUrl='';
     if(cf&&!/^image\/(jpeg|png|webp|gif|avif)$/.test(cf.type))return 'Cover page must be a JPG, PNG, WebP, GIF or AVIF image.';
-    return (cf?uploadImage(cf):Promise.resolve('')).then(function(u){cvUrl=u;return f?uploadFile(f).then(function(x){return done(x.url,x)}):done()})},{preview:WKA.kind(cur)==='image'?cur.img:''})}
+    return (cf?shrinkImage(cf,1600).then(uploadImage):Promise.resolve('')).then(function(u){cvUrl=u;return f?uploadFile(f).then(function(x){return shrinkImage(f,900).then(function(sm){
+      return sm===f?done(x.url,x):uploadImage(sm).then(function(u){thUrl=u},function(){}).then(function(){return done(x.url,x)})})}):done()})},{preview:WKA.kind(cur)==='image'?cur.img:''})}
 
 /* ---------- manage cover page ---------- */
 /* a cover lives on its project as w.cv={img,t,d}; the project's own file is never changed */
@@ -336,7 +343,7 @@ function coverForm(p){var cur=p.w.cv||{},m=el('div','mdl'),f=el('form','fm'),blo
     if(!file&&!cur.img)return err('Choose a cover image.');if(!title)return err('Add a title.');
     if(file&&!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type))return err('Use a JPG, PNG, WebP, GIF or AVIF image.');
     busy=true;sv.disabled=cn.disabled=true;msg.className='msg';msg.textContent='Publishing…';
-    (done?Promise.resolve(done):file?uploadImage(file).then(function(u){return done=u}):Promise.resolve(cur.img))
+    (done?Promise.resolve(done):file?shrinkImage(file,1600).then(uploadImage).then(function(u){return done=u}):Promise.resolve(cur.img))
     .then(function(u){msg.textContent='Publishing…';return saveCover(p.n,p.w,{img:u,t:title,d:d.value.trim()})})
     .then(function(){busy=false;close();toast('Published');render()})
     .catch(function(x){if(x&&x.status===401){busy=false;close();showLogin();return}err((x&&x.message)||'Could not publish. Try again.')})};
