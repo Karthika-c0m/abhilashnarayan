@@ -218,12 +218,14 @@ function uploadFile(file){
 function modal(title,fields,onSave,opts){opts=opts||{};
   var m=el('div','mdl'),f=el('form','fm'),F={};f.appendChild(el('h3',0,title));
   if(opts.preview){var p=el('img','thumb');p.src=opts.preview;p.alt='';f.appendChild(p)}
-  fields.forEach(function(p){var l=el('label',0,p.label),i;
+  fields.forEach(function(p){var l=el('label',0,p.label),i,th=null;
     if(p.type==='textarea')i=el('textarea');else{i=el('input');i.type=p.type||'text'}
     if(p.type==='file')i.accept=p.accept||'image/*';else if(p.type==='checkbox')i.style.cssText='width:auto;display:inline-block;margin:0 0 0 8px;vertical-align:middle';else i.value=p.value==null?'':p.value;
     if(p.preview){var th=el('img','thumb');th.src=p.preview;th.alt='';th.style.marginTop='8px';l.appendChild(th)}
     if(p.hint){var h=el('small',0,' '+p.hint);l.appendChild(h)}
-    F[p.k]=i;l.appendChild(i);f.appendChild(l)});
+    F[p.k]=i;l.appendChild(i);f.appendChild(l);
+    if(p.live){var pv=th||el('img','thumb');pv.alt='Cover preview';pv.style.marginTop='8px';pv.hidden=!p.preview;l.appendChild(pv);
+      i.onchange=function(){var x=i.files[0];pv.hidden=!x&&!p.preview;pv.src=x?URL.createObjectURL(x):p.preview||''}}});
   var msg=el('p','msg'),r=el('div','r'),sv=el('button','btn pri','Save'),cn=el('button','btn','Cancel');sv.type='submit';cn.type='button';
   cn.onclick=function(){m.remove()};m.onclick=function(e){if(e.target===m)m.remove()};
   f.onsubmit=function(e){e.preventDefault();sv.disabled=true;msg.className='msg';msg.textContent='Saving…';
@@ -272,12 +274,19 @@ function vWorks(v){var C=ST.site.crafts;
 function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
   modal(k>=0?'Edit work':'Add work to '+un(c.t),[
     {k:'t',label:'Title',value:cur.t},{k:'y',label:'Year / tag',value:cur.y},{k:'d',label:'Short note',type:'textarea',value:cur.d},
-    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'}],
+    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'},
+    {k:'cvf',label:cur.cv?'Replace cover page image':'Cover page image (optional)',type:'file',accept:'image/jpeg,image/png,image/webp,image/gif,image/avif',preview:cur.cv?cur.cv.img:'',live:true},
+    {k:'cvt',label:'Cover title',value:cur.cv&&cur.cv.t!==cur.t?cur.cv.t:'',hint:'blank = same as Title'},
+    {k:'cvd',label:'Cover description',type:'textarea',value:cur.cv&&cur.cv.d!==cur.d?cur.cv.d:'',hint:'blank = same as Short note'}]
+    .concat(cur.cv?[{k:'cvr',label:'Delete current cover page',type:'checkbox'}]:[]),
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
-    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}if(cur.cv)w.cv=cur.cv;
-      var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(render).then(function(){return null})};
-    var f=F.img.files[0];return f?uploadFile(f).then(function(u){return done(u.url,u)}):done()},{preview:WKA.kind(cur)==='image'?cur.img:''})}
+    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:F.cvt.value.trim()||w.t,d:F.cvd.value.trim()||w.d};
+      var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(function(){return w.cv?api('content').then(function(r){
+        if(!((r.works||{})[c.n]||[]).some(function(x){return x.cv&&x.cv.img===w.cv.img}))throw new Error('Saved, but the server did not keep the cover page. Check api/admin/content.')}):null}).then(function(){render();return null})};
+    var f=F.img.files[0],cf=F.cvf.files[0],cvUrl='';
+    if(cf&&!/^image\/(jpeg|png|webp|gif|avif)$/.test(cf.type))return 'Cover page must be a JPG, PNG, WebP, GIF or AVIF image.';
+    return (cf?uploadImage(cf):Promise.resolve('')).then(function(u){cvUrl=u;return f?uploadFile(f).then(function(x){return done(x.url,x)}):done()})},{preview:WKA.kind(cur)==='image'?cur.img:''})}
 
 /* ---------- manage cover page ---------- */
 /* a cover lives on its project as w.cv={img,t,d}; the project's own file is never changed */
