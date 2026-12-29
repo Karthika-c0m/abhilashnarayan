@@ -249,9 +249,9 @@ function boot(){return Promise.all([api('content'),api('feedback')]).then(functi
 /* ---------- render ---------- */
 function render(){
   var pend=ST.feedback.filter(function(x){return x.status==='pending'}).length,nw=0;for(var k in ST.works)nw+=(ST.works[k]||[]).length;
-  var T=[['works','Works',nw],['crafts','Crafts',ST.site.crafts.length],['exp','Experience',ST.site.timeline.length],['fb','Feedback',pend?pend+' new':ST.feedback.length],['sv','Survey',ST.survey?ST.survey.length:''],['data','Backup','']];
+  var T=[['works','Works',nw],['cover','Manage Cover Page',allWorks().filter(function(p){return p.w.cv}).length],['crafts','Crafts',ST.site.crafts.length],['exp','Experience',ST.site.timeline.length],['fb','Feedback',pend?pend+' new':ST.feedback.length],['sv','Survey',ST.survey?ST.survey.length:''],['data','Backup','']];
   var tb=$('#tabs');tb.textContent='';T.forEach(function(t){var b=el('button','tab'+(tab===t[0]?' on':''),t[1]);if(t[2]!=='')b.appendChild(el('i',0,t[2]));b.onclick=function(){tab=t[0];render()};tb.appendChild(b)});
-  var v=$('#view');v.textContent='';({works:vWorks,crafts:vCrafts,exp:vExp,fb:vFb,sv:vSurvey,data:vData})[tab](v)}
+  var v=$('#view');v.textContent='';({works:vWorks,cover:vCover,crafts:vCrafts,exp:vExp,fb:vFb,sv:vSurvey,data:vData})[tab](v)}
 
 /* ---------- works ---------- */
 function vWorks(v){var C=ST.site.crafts;
@@ -275,9 +275,63 @@ function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
     {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'}],
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
-    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}
+    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}if(cur.cv)w.cv=cur.cv;
       var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(render).then(function(){return null})};
     var f=F.img.files[0];return f?uploadFile(f).then(function(u){return done(u.url,u)}):done()},{preview:WKA.kind(cur)==='image'?cur.img:''})}
+
+/* ---------- manage cover page ---------- */
+/* a cover lives on its project as w.cv={img,t,d}; the project's own file is never changed */
+function saveCover(n,w,cv){
+  /* work on a fresh copy, so changes made in another tab are not overwritten */
+  function find(W){return(W[n]||[]).filter(function(x){return x.t===w.t&&x.img===w.img&&x.d===w.d&&x.y===w.y})[0]}
+  return api('content').then(function(r){var W=r.works||{},x=find(W);
+    if(!x)throw new Error('This project changed elsewhere. Reload the page and try again.');
+    if(cv)x.cv=cv;else delete x.cv;
+    return api('content',{method:'PUT',json:{works:W,site:r.site}}).then(function(){return api('content')}).then(function(c){
+      var y=find(c.works||{});
+      if(!y||JSON.stringify(y.cv||null)!==JSON.stringify(cv||null)&&(!cv||!y.cv||y.cv.img!==cv.img||y.cv.t!==cv.t||y.cv.d!==cv.d))throw new Error('The server did not keep the cover. Check api/admin/content.');
+      ST.works=c.works;ST.site=c.site||ST.site;ST.site.timeline=ST.site.timeline||[];ST.site.crafts=ST.site.crafts||[]})})}
+function allWorks(){var a=[];ST.site.crafts.forEach(function(c){(ST.works[c.n]||[]).forEach(function(w){a.push({n:c.n,craft:un(c.t),w:w})})});return a}
+function vCover(v){var A=allWorks();
+  v.appendChild(el('h2',0,'Manage Cover Page'));v.appendChild(el('p','hint','Pick a project and give it a cover image, title and description. Published covers appear on your portfolio.'));
+  if(!A.length){v.appendChild(el('div','empty','Add a project in the Works tab first.'));return}
+  var bar=el('div','bar'),lb=el('label',0,'Project'),sel=el('select'),go=el('button','btn pri');
+  lb.style.cssText='margin:0;flex:1;min-width:220px';go.style.alignSelf='flex-end';
+  A.forEach(function(p,i){var o=el('option',0,p.craft+': '+(p.w.t||'Untitled')+(p.w.cv?' (has cover)':''));o.value=i;sel.appendChild(o)});
+  function lab(){go.textContent=A[sel.value].w.cv?'Edit cover':'Create cover'}
+  sel.onchange=lab;sel.value=0;lab();go.onclick=function(){coverForm(A[sel.value])};
+  lb.appendChild(sel);bar.appendChild(lb);bar.appendChild(go);v.appendChild(bar);
+  var L=A.filter(function(p){return p.w.cv});
+  if(!L.length){v.appendChild(el('div','empty','No covers published yet. Choose a project above to create one.'));return}
+  var g=el('div','grid');L.forEach(function(p){var d=el('article','wk'),pv=el('div','pv'),im=el('img'),inf=el('div','in'),a=el('div','acts'),e=el('button','btn sm','Edit or replace'),x=el('button','btn sm danger','Delete cover');
+    im.src=p.w.cv.img;im.alt='';im.loading='lazy';pv.appendChild(im);
+    inf.appendChild(el('small',0,p.craft+', '+(p.w.t||'Untitled')));inf.appendChild(el('h3',0,p.w.cv.t));inf.appendChild(el('p',0,p.w.cv.d));
+    e.onclick=function(){coverForm(p)};
+    confirmBtn(x,'Delete cover',function(){x.disabled=true;saveCover(p.n,p.w,null).then(function(){toast('Cover deleted');render()}).catch(function(er){x.disabled=false;fail(er)})});
+    a.appendChild(e);a.appendChild(x);d.appendChild(pv);d.appendChild(inf);d.appendChild(a);g.appendChild(d)});v.appendChild(g)}
+function coverForm(p){var cur=p.w.cv||{},m=el('div','mdl'),f=el('form','fm'),blob='',done=null;
+  f.appendChild(el('h3',0,(p.w.cv?'Edit cover: ':'New cover: ')+(p.w.t||'Untitled')));
+  function field(label,i){var l=el('label',0,label);l.appendChild(i);f.appendChild(l);return i}
+  var fi=field(cur.img?'Replace image (optional)':'Cover image (16:10 fits best)',el('input'));fi.type='file';fi.accept='image/jpeg,image/png,image/webp,image/gif,image/avif';
+  var t=field('Title',el('input')),d=field('Description',el('textarea'));t.value=cur.t||p.w.t||'';d.value=cur.d||p.w.d||'';
+  f.appendChild(el('p','hint','Preview'));
+  var card=el('article','wk'),pv=el('div','pv'),inf=el('div','in'),h=el('h3'),q=el('p');card.style.marginBottom='8px';
+  inf.appendChild(el('small',0,p.w.y||''));inf.appendChild(h);inf.appendChild(q);card.appendChild(pv);card.appendChild(inf);f.appendChild(card);
+  function paint(){h.textContent=t.value||'Untitled';q.textContent=d.value}
+  function pic(){pv.textContent='';var u=blob||cur.img;if(!u){pv.textContent='Choose an image';return}var i=el('img');i.alt='';i.onerror=function(){pv.textContent='This image cannot be displayed'};i.src=u;pv.appendChild(i)}
+  t.oninput=d.oninput=paint;fi.onchange=function(){if(blob)URL.revokeObjectURL(blob);blob=fi.files[0]?URL.createObjectURL(fi.files[0]):'';done=null;pic()};paint();pic();
+  var msg=el('p','msg'),r=el('div','r'),sv=el('button','btn pri','Publish'),cn=el('button','btn','Cancel'),busy=false;cn.type='button';
+  function close(){if(busy)return;if(blob)URL.revokeObjectURL(blob);m.remove()}cn.onclick=close;
+  function err(x){busy=false;sv.disabled=cn.disabled=false;msg.className='msg err';msg.textContent=x}
+  f.onsubmit=function(e){e.preventDefault();var file=fi.files[0],title=t.value.trim();
+    if(!file&&!cur.img)return err('Choose a cover image.');if(!title)return err('Add a title.');
+    if(file&&!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type))return err('Use a JPG, PNG, WebP, GIF or AVIF image.');
+    busy=true;sv.disabled=cn.disabled=true;msg.className='msg';msg.textContent='Publishing…';
+    (done?Promise.resolve(done):file?uploadImage(file).then(function(u){return done=u}):Promise.resolve(cur.img))
+    .then(function(u){msg.textContent='Publishing…';return saveCover(p.n,p.w,{img:u,t:title,d:d.value.trim()})})
+    .then(function(){busy=false;close();toast('Published');render()})
+    .catch(function(x){if(x&&x.status===401){busy=false;close();showLogin();return}err((x&&x.message)||'Could not publish. Try again.')})};
+  r.appendChild(sv);r.appendChild(cn);f.appendChild(msg);f.appendChild(r);m.appendChild(f);document.body.appendChild(m)}
 
 /* ---------- crafts ---------- */
 function vCrafts(v){var C=ST.site.crafts;
