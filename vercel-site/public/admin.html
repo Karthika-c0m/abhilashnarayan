@@ -190,7 +190,8 @@ function shrinkImage(file,max){
   if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)||!window.createImageBitmap)return Promise.resolve(file);
   return createImageBitmap(file).then(function(b){var k=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');
     c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
-    return new Promise(function(res){c.toBlob(function(o){res(o&&o.type==='image/webp'&&o.size<file.size?new File([o],file.name.replace(/\.[^.]*$/,'')+'-web.webp',{type:'image/webp'}):file)},'image/webp',.85)})}).catch(function(){return file})}
+    return new Promise(function(res){var out=function(o,t,e){res(o&&o.type===t&&o.size<file.size?new File([o],file.name.replace(/\.[^.]*$/,'')+'-web.'+e,{type:t}):file)};
+      c.toBlob(function(o){if(o&&o.type!=='image/webp'&&file.type==='image/jpeg')c.toBlob(function(j){out(j,'image/jpeg','jpg')},'image/jpeg',.88);else out(o,'image/webp','webp')},'image/webp',.88)})}).catch(function(){return file})}
 
 /* any file type, any size, original bytes: goes straight to Vercel Blob (multipart for big files) */
 var MIMES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff',heic:'image/heic',zip:'application/zip',psd:'image/vnd.adobe.photoshop',m4a:'audio/mp4',ogg:'audio/ogg',flac:'audio/flac',pdf:'application/pdf',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mp3:'audio/mpeg',wav:'audio/wav',txt:'text/plain',csv:'text/csv',json:'application/json',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
@@ -219,6 +220,47 @@ function uploadFile(file){
     if(/unauthorized|401/i.test(m))throw new Error('Your session expired – sign in again.');
     if(file.size<=SERVER_MAX){upStatus('Retrying…');return uploadViaServer(file,type)}
     throw new Error('Upload failed: '+m)})}
+
+/* ---------- fast copies: visitors download these instead of the heavy originals ---------- */
+var BIG=600*1024,PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/',pdfLib=null;
+function loadPdf(){return pdfLib||(pdfLib=new Promise(function(res,rej){var x=document.createElement('script');x.src=PDFJS+'pdf.min.js';
+  x.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';res(window.pdfjsLib)};
+  x.onerror=function(){pdfLib=null;x.remove();rej(new Error('Could not load the PDF converter'))};document.head.appendChild(x)}))}
+/* one light image per PDF page, uploaded one at a time */
+async function pdfPages(file){var L=await loadPdf(),d=await L.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,out=[],first;
+  for(var n=1;n<=d.numPages;n++){upStatus('Preparing page '+n+' of '+d.numPages+'…');
+    var p=await d.getPage(n),v=p.getViewport({scale:1}),vp=p.getViewport({scale:Math.min(1600/v.width,6000/v.height)}),c=document.createElement('canvas');
+    c.width=Math.round(vp.width);c.height=Math.round(vp.height);await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    var get=function(t){return new Promise(function(res){c.toBlob(res,t,.85)})},bl=await get('image/webp');
+    if(!bl||bl.type!=='image/webp')bl=await get('image/jpeg');if(!bl)throw new Error('Page '+n+' could not be converted');
+    var pg=new File([bl],'page-'+n+(bl.type==='image/webp'?'.webp':'.jpg'),{type:bl.type});if(n===1)first=pg;
+    out.push({u:await uploadImage(pg),w:c.width,h:c.height});c.width=c.height=0}
+  return{pages:out,first:first}}
+/* returns the media fields of a work: {img,ft,fn,th?,pages?,pv?} */
+async function prepare(file){
+  var isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name),main=file,m={},x;
+  if(/^image\/(jpeg|png|webp|avif)$/.test(file.type))main=await shrinkImage(file,2400);
+  x=await uploadFile(main);m.img=x.url;m.ft=x.type;m.fn=x.name;
+  try{var small=null;
+    if(isPdf){var r=await pdfPages(file);m.pages=r.pages;m.pv=r.pages[0].u;small=await shrinkImage(r.first,900);m.th=small===r.first?m.pv:await uploadImage(small)}
+    else{small=await shrinkImage(main,900);if(small!==main)m.th=await uploadImage(small)}
+  }catch(e){console.warn('Fast preview failed:',e);if(isPdf)toast('The PDF uploaded, but its fast preview failed: '+e.message,true)}
+  return m}
+var MEDIA=['img','ft','fn','th','pages','pv'];
+function checkPages(n,img){return api('content').then(function(r){
+  if(!((r.works||{})[n]||[]).some(function(x){return x.img===img&&x.pages&&x.pages.length}))throw new Error('The server did not keep the PDF page images. Allow "pages" and "pv" in api/admin/content.')})}
+async function speedUp(btn){btn.disabled=true;var done=0,bad=0,all=[];
+  for(var n in ST.works)(ST.works[n]||[]).forEach(function(w){all.push({n:n,w:w})});
+  for(var i=0;i<all.length;i++){var w=all[i].w,k=w.img?WKA.kind(w):'';btn.textContent='Checking '+(i+1)+' of '+all.length+'…';
+    if(!(k==='pdf'&&!w.pages)&&!(k==='image'&&!/\.(gif|svg)$/i.test(w.fn||w.img)))continue;
+    try{var res=await fetch(w.img);if(!res.ok)throw new Error(res.status);var b=await res.blob();
+      if(k==='image'&&b.size<BIG)continue;
+      var f=new File([b],w.fn||(k==='pdf'?'file.pdf':'image.'+(b.type.split('/')[1]||'jpg')),{type:k==='pdf'?'application/pdf':b.type});
+      if(k==='image'&&await shrinkImage(f,2400)===f)continue;
+      var m=await prepare(f);if(k==='pdf'){if(!m.pages)throw new Error('no pages');m.img=w.img}
+      Object.assign(w,m);await saveContent();if(k==='pdf')await checkPages(all[i].n,w.img);done++}
+    catch(e){console.warn('Not optimised:',w.t,e);bad++;if(/did not keep/.test(e.message)){toast(e.message,true);break}}}
+  render();toast(done+' file(s) made faster'+(bad?', '+bad+' failed':''),!!bad)}
 
 /* generic modal form: fields [{k,label,type,value,hint}] */
 function modal(title,fields,onSave,opts){opts=opts||{};
@@ -267,7 +309,7 @@ function vWorks(v){var C=ST.site.crafts;
   if(!C.length){v.appendChild(el('div','empty','Add a craft first (Crafts tab).'));return}
   var ch=el('div','chips');C.forEach(function(c,i){var b=el('button','chip'+(i===craft?' on':''),un(c.t)+' ('+((ST.works[c.n]||[]).length)+')');b.onclick=function(){craft=i;render()};ch.appendChild(b)});v.appendChild(ch);
   var c=C[craft],list=ST.works[c.n]=ST.works[c.n]||[];
-  var bar=el('div','bar'),add=el('button','btn pri','+ Add work');add.onclick=function(){workForm(c,-1)};bar.appendChild(add);v.appendChild(bar);
+  var bar=el('div','bar'),add=el('button','btn pri','+ Add work');add.onclick=function(){workForm(c,-1)};bar.appendChild(add);var sp=el('button','btn','Speed up existing files');sp.onclick=function(){speedUp(sp)};bar.appendChild(sp);v.appendChild(bar);
   if(!list.length){v.appendChild(el('div','empty','No works in this craft yet. Add the first one.'));return}
   var g=el('div','grid');list.forEach(function(w,k){var d=el('article','wk'),pv=el('div','pv');
     if(w.img)pv.appendChild(WKA.media(w,0));else pv.textContent='No file';
@@ -280,18 +322,21 @@ function vWorks(v){var C=ST.site.crafts;
 function workForm(c,k){var cur=k>=0?ST.works[c.n][k]:{};
   modal(k>=0?'Edit work':'Add work to '+un(c.t),[
     {k:'t',label:'Title',value:cur.t},{k:'y',label:'Year / tag',value:cur.y},{k:'d',label:'Short note',type:'textarea',value:cur.d},
-    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'any file type and size – uploaded as the original, no compression'},
+    {k:'link',label:'Link (optional)',value:cur.link,hint:'https://…'},{k:'img',label:cur.img?'Replace file':'File',type:'file',accept:'*/*',hint:'images and PDFs are converted to fast web copies – keep your originals on your computer'},
     {k:'cvf',label:cur.cv?'Replace cover page image':'Cover page image (optional)',type:'file',accept:'image/jpeg,image/png,image/webp,image/gif,image/avif',preview:cur.cv?cur.cv.img:'',live:true},]
     .concat(cur.cv?[{k:'cvr',label:'Delete current cover page',type:'checkbox'}]:[]),
   function(F){var lk=F.link.value.trim();if(lk&&!/^https?:\/\//i.test(lk))return 'Link must start with http:// or https://';
     if(!F.t.value.trim())return 'Title is required.';
-    var done=function(img,fo){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:img||cur.img||''};if(fo){w.ft=fo.type;w.fn=fo.name}else{if(cur.ft)w.ft=cur.ft;if(cur.fn)w.fn=cur.fn}var th=fo?thUrl:cur.th;if(th)w.th=th;var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:cur.cv&&cur.cv.t!==cur.t?cur.cv.t:w.t,d:cur.cv&&cur.cv.d!==cur.d?cur.cv.d:w.d};
-      var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);return saveContent().then(function(){return w.cv?api('content').then(function(r){
-        if(!((r.works||{})[c.n]||[]).some(function(x){return x.cv&&x.cv.img===w.cv.img}))throw new Error('Saved, but the server did not keep the cover page. Check api/admin/content.')}):null}).then(function(){render();return null})};
-    var f=F.img.files[0],cf=F.cvf.files[0],cvUrl='',thUrl='';
+    var f=F.img.files[0],cf=F.cvf.files[0];
     if(cf&&!/^image\/(jpeg|png|webp|gif|avif)$/.test(cf.type))return 'Cover page must be a JPG, PNG, WebP, GIF or AVIF image.';
-    return (cf?shrinkImage(cf,1600).then(uploadImage):Promise.resolve('')).then(function(u){cvUrl=u;return f?uploadFile(f).then(function(x){return shrinkImage(f,900).then(function(sm){
-      return sm===f?done(x.url,x):uploadImage(sm).then(function(u){thUrl=u},function(){}).then(function(){return done(x.url,x)})})}):done()})},{preview:WKA.kind(cur)==='image'?cur.img:''})}
+    var done=function(cvUrl,m){var w={t:F.t.value.trim(),y:F.y.value.trim(),d:F.d.value.trim(),link:lk,img:''};
+      MEDIA.forEach(function(q){var v=m?m[q]:cur[q];if(v)w[q]=v});
+      var ci=cvUrl||(cur.cv&&!(F.cvr&&F.cvr.checked)?cur.cv.img:'');if(ci)w.cv={img:ci,t:cur.cv&&cur.cv.t!==cur.t?cur.cv.t:w.t,d:cur.cv&&cur.cv.d!==cur.d?cur.cv.d:w.d};
+      var l=ST.works[c.n]=ST.works[c.n]||[];if(k>=0)l[k]=w;else l.push(w);
+      return saveContent().then(function(){return w.cv?api('content').then(function(r){
+        if(!((r.works||{})[c.n]||[]).some(function(x){return x.cv&&x.cv.img===w.cv.img}))throw new Error('Saved, but the server did not keep the cover page. Check api/admin/content.')}):null})
+        .then(function(){if(m&&m.pages)return checkPages(c.n,w.img)}).then(function(){render();return null})};
+    return (cf?shrinkImage(cf,1600).then(uploadImage):Promise.resolve('')).then(function(u){return f?prepare(f).then(function(m){return done(u,m)}):done(u)})},{preview:WKA.kind(cur)==='image'?cur.img:''})}
 
 /* ---------- manage cover page ---------- */
 /* a cover lives on its project as w.cv={img,t,d}; the project's own file is never changed */
